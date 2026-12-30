@@ -43,3 +43,19 @@ score's `unscored_samples`.
   following (ERRATA section 10).
 - `accuracy_vs_reference`: share of parseable verdicts equal to the dataset
   label. Read it as agreement with that label, not as truth.
+
+## Submit a local run to the community leaderboard
+
+A submission needs every prompt asked twice, so run with `--epochs 2`, plus `--seed 0`
+to match the other local runs. For one share (50 samples), from the repository root:
+
+    ids=$(uv run python -c "from judgesense_community import core; print(','.join(r['pair_id'] for r in core.load_rows('share', 3)))")
+    uv run inspect eval judgesense_inspect/tasks.py@judgesense --model ollama/qwen3:8b --epochs 2 --seed 0 --sample-id "$ids"
+    uv run python scripts/inspect_to_submission.py logs/<log>.eval --share 3 --github <you> \
+        --model-revision <digest> --quantization <level> --thinking <on|off|none>
+
+The log does not record the last three, so you give them (`ollama list` shows the digest,
+`ollama show` the quantization; `none` means the model has no thinking mode). Use `--full`
+instead of `--share` for a log of all four tasks. Only models on your own computer qualify:
+`ollama/...`, or another server given with `--model-base-url` on localhost. The script writes
+`community/results/<id>/`, never overwrites it, and stops if a sample is missing or errored.
