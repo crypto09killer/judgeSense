@@ -138,8 +138,11 @@ def score(pred_path: Path, only_task: Optional[str] = None,
             if r.get("decision_b_repeat") is not None:
                 rep_recs.append({**r, "decision_a": r["decision_b"],
                                  "decision_b": r["decision_b_repeat"]})
+        n_repeat_rows = sum("decision_a_repeat" in r or "decision_b_repeat" in r
+                            for r in recs)
         entry = {
             "n_rows": len(recs),
+            "n_repeat_rows": n_repeat_rows,
             "n_expected": expected,
             "coverage": round(len(recs) / expected, 4) if expected else None,
             "jss": round(para["estimate"], 4),
@@ -163,6 +166,9 @@ def score(pred_path: Path, only_task: Optional[str] = None,
             entry["note"] = ("no repeat arms supplied; ΔJSS is undefined and raw "
                              "JSS cannot separate wording sensitivity from "
                              "decoding noise")
+        if 0 < n_repeat_rows < len(recs):
+            entry["repeat_warning"] = (
+                "Partial repeat coverage: the ceiling uses only rows with repeats.")
         out["tasks"][task] = entry
     return out
 
@@ -180,17 +186,22 @@ def main() -> int:
         raise SystemExit(f"no such file: {args.predictions}")
     result = score(args.predictions, args.task, args.bootstrap)
 
-    print(f"\n  {'task':12} {'n':>6} {'cov':>6} {'JSS':>7} {'ceiling':>8} "
+    print(f"\n  {'task':12} {'n':>6} {'repeats':>11} {'cov':>6} {'JSS':>7} {'ceiling':>8} "
           f"{'dJSS':>8}  {'95% CI':>18}  {'malformed':>9}")
-    print("  " + "-" * 84)
+    print("  " + "-" * 96)
     for task, e in result["tasks"].items():
         d = e.get("delta_jss")
         d_txt = f"{d:+.4f}" if d is not None else "    --  "
         ceil = f"{e['jss_repeat']:.4f}" if "jss_repeat" in e else "   --   "
         ci = f"[{e['jss_ci'][0]:.3f}, {e['jss_ci'][1]:.3f}]"
-        print(f"  {task:12} {e['n_rows']:>6} {e['coverage'] or 0:>6.2f} "
+        repeat_txt = f"{e['n_repeat_rows']}/{e['n_rows']}"
+        print(f"  {task:12} {e['n_rows']:>6} {repeat_txt:>11} {e['coverage'] or 0:>6.2f} "
               f"{e['jss']:>7.4f} {ceil:>8} {d_txt:>8}  {ci:>18}  "
               f"{e['malformed_rate']:>9.3f}")
+
+    for task, e in result["tasks"].items():
+        if "repeat_warning" in e:
+            print(f"\n  {task}: {e['repeat_warning']}")
 
     if result["unknown_pair_ids"]:
         print(f"\n  {result['unknown_pair_ids']} prediction(s) had a pair_id not in "
